@@ -1,47 +1,58 @@
+# name of the GitHub Actions workflow
 name: Deploy Infrastructure with Terraform 
-
+# Define the events that trigger this workflow
 on:
+  # Run this workflow on push to the main branch
   push:
     branches:
       - main
+  # manually triggered workflow
   workflow_dispatch:
-
+# What github actions permissions are allowed to do for this workflow
 permissions:
+  # Actions permissions for this workflow
   contents: read
-
+# what the workflow actually does
 jobs:
+  # first job in workflow: Terraform Plan
   plan:
     name: Terraform Plan
     runs-on: ubuntu-24.04
-
+# the commands/actions for the Terraform Plan job
     steps:
+      # first step: Checkout the repository
       - name: Checkout
         uses: actions/checkout@v7
 
+      # second step: Configure AWS Credentials
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v6.3.3
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: us-east-1
-
+# the third step: Setup Terraform
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: latest
 
+      # the fourth step: Terraform Format Check
       - name: Terraform Format Check
         run: terraform fmt -check -recursive
-
+# fifth step: Terraform Init with no input
       - name: Terraform Init
         run: terraform init -input=false
 
+      # sixth step: Terraform Validate
       - name: Terraform Validate
         run: terraform validate
 
+      # seventh step: generate the Terraform Plan and save it to tfplan
       - name: Terraform Plan
         run: terraform plan -input=false -no-color -out=tfplan
 
+      # eighth step: save "tfplan" and ".terraform.lock.hcl" as artifacts and retain them for 1 day
       - name: Upload Plan
         uses: actions/upload-artifact@v7
         with:
@@ -51,9 +62,11 @@ jobs:
             .terraform.lock.hcl
           retention-days: 1
 
+  # second job: Terraform Apply(on a fresh runner)
   apply:
     name: Terraform Apply
     runs-on: ubuntu-24.04
+    # don't run this job unless the plan job has completed successfully
     needs: plan
 
     steps:
@@ -71,15 +84,16 @@ jobs:
         uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: latest
-
+# download "tfplan" artifact from the previous job onto the fresh runner
       - name: Download Plan
         uses: actions/download-artifact@v7
+        # name of the artifact to download and where to download it
         with:
           name: terraform-plan
           path: .
 
       - name: Terraform Init
         run: terraform init -input=false
-
+# apply the previously generated Terraform Plan
       - name: Terraform Apply
         run: terraform apply -input=false -no-color tfplan
